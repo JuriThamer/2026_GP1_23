@@ -17,7 +17,7 @@ IT 496 Graduation Project, King Saud University.
 | `android/`, `ios/` | Platform projects for the mobile application |
 
 The sleep-stage model (training and evaluation on the DREAMT dataset) is developed in Google Colab:
-https://colab.research.google.com/drive/1rLuzaglqF0LEBrBRbt049MBZRPKKVEZ3?usp=sharing
+[https://colab.research.google.com/drive/1rLuzaglqF0LEBrBRbt049MBZRPKKVEZ3?usp=sharing](https://colab.research.google.com/drive/1karBqj9yo87hsLkA78CyVru3ca8GIOH_)
 
 ## Requirements
 
