@@ -14,16 +14,21 @@ IT 496 Graduation Project, King Saud University.
 | `watch/` | Galaxy Watch7 application (Kotlin, Wear OS), which collects the sensor data during a sleep session |
 | `functions/` | Firebase Cloud Functions (Python 3.12) |
 | `hosting/` | Firebase Hosting page used for password reset |
+| `model/` | Sleep-stage model notebook (`G23_Somnia_Model.ipynb`): data preparation, training and evaluation on the DREAMT dataset, with the outputs of all experiments |
 | `android/`, `ios/` | Platform projects for the mobile application |
 
-The sleep-stage model (training and evaluation on the DREAMT dataset) is developed in Google Colab:
-[https://colab.research.google.com/drive/1rLuzaglqF0LEBrBRbt049MBZRPKKVEZ3?usp=sharing](https://colab.research.google.com/drive/1karBqj9yo87hsLkA78CyVru3ca8GIOH_)
+## Sleep-stage model
+
+The sleep-stage model was developed in Google Colab. The notebook in `model/G23_Somnia_Model.ipynb` contains the code and the saved outputs of all experiments, so the results can be viewed without running it. It can be opened on GitHub or in Google Colab.
+
+- The model code (U-Net architecture and loss function) is cloned automatically by the notebook from https://github.com/LamaAlhamed/G23-SleepStageClassficationModel.
+- The DREAMT dataset is not included in this repository. It is available from PhysioNet after registration.
 
 ## Requirements
 
-- Flutter SDK with Dart 3.13 or later
+- Flutter SDK with Dart 3.13.5 or later
 - Android Studio (with the Android SDK and the Wear OS emulator or a physical watch)
-- An Android phone or emulator for the mobile application
+- An Android phone or emulator for the mobile application (the application currently runs on Android only, because the Galaxy Watch7 pairs with Android phones)
 - A Samsung Galaxy Watch7 paired with the phone through the Galaxy Wearable app (needed to record sleep sessions)
 - Samsung Health Sensor SDK 1.4.1 (`samsung-health-sensor-api-1.4.1.aar`), downloaded from https://developer.samsung.com/health/sensor
 - Firebase CLI (only to deploy the Cloud Functions or the hosting page)
