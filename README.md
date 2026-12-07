@@ -12,7 +12,7 @@ IT 496 Graduation Project, King Saud University.
 - Watch application: Kotlin, Wear OS, Samsung Health Sensor SDK, Wear OS Data Layer API
 - Backend: Firebase Authentication, Cloud Firestore, Cloud Storage, Cloud Functions (Python), Firebase Hosting
 - Sleep-stage model: Python, TensorFlow/Keras, SciPy, scikit-learn, NumPy, pandas, Google Colab, DREAMT dataset
-- - AI Sleep Assistant: Gemini API
+-  AI Sleep Assistant: Gemini API
 
 ## Repository structure
 
