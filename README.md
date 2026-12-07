@@ -6,6 +6,14 @@ Somnia is a sleep-monitoring system that uses a Samsung Galaxy Watch7 and a mobi
 
 IT 496 Graduation Project, King Saud University.
 
+## Technologies
+
+- Mobile application: Flutter (Dart), with Kotlin platform channels for the watch connection
+- Watch application: Kotlin, Wear OS, Samsung Health Sensor SDK, Wear OS Data Layer API
+- Backend: Firebase Authentication, Cloud Firestore, Cloud Storage, Cloud Functions (Python), Firebase Hosting
+- Sleep-stage model: Python, TensorFlow/Keras, Google Colab, DREAMT dataset
+- AI Sleep Assistant: Gemini API
+
 ## Repository structure
 
 | Folder | Content |
