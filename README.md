@@ -29,7 +29,7 @@ IT 496 Graduation Project, King Saud University.
 
 The sleep-stage model was developed in Google Colab. The notebook in `model/G23_Somnia_Model.ipynb` contains the code and the saved outputs of all experiments, so the results can be viewed without running it. It can be opened on GitHub or in Google Colab.
 
-- The model code (U-Net architecture and loss function) is cloned automatically by the notebook from https://github.com/LamaAlhamed/G23-SleepStageClassficationModel.
+- The model code (U-Net architecture, loss function and preprocessing) is in `model/src/`. The notebook clones the same code automatically from https://github.com/LamaAlhamed/G23-SleepStageClassficationModel.
 - The DREAMT dataset is not included in this repository. It is available from PhysioNet after registration.
 
 ## Requirements
