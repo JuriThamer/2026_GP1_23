@@ -84,4 +84,4 @@ firebase deploy --only hosting
 - Juri Alanazi
 - Najla Alhusaini
 
-Supervised by Dr. Nouf Alrumaih and Dr. Mashael Aldayel.
+Supervised by Dr. Nouf Alrumaih.
