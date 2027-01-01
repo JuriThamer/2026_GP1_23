@@ -10,11 +10,37 @@ import com.google.android.gms.wearable.Wearable
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class MainActivity : AudioServiceActivity() {
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val sleepReader = SamsungSleepReader(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "somnia/samsung")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "requestSleepPermission" -> scope.launch {
+                        result.success(runCatching { sleepReader.requestPermission() }.getOrDefault(false))
+                    }
+                    "readSleepStages" -> {
+                        val start = call.argument<Number>("start")?.toLong() ?: 0L
+                        val end = call.argument<Number>("end")?.toLong() ?: 0L
+                        scope.launch {
+                            runCatching { sleepReader.readStages(start, end) }
+                                .onSuccess { result.success(it) }
+                                .onFailure { result.error("samsung", it.message, null) }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "somnia/watch")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -54,6 +80,11 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     private fun sendAndWait(
