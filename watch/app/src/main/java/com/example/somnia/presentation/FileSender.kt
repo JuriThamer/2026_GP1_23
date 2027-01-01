@@ -1,13 +1,17 @@
 package com.example.somnia.presentation
 
 import android.content.Context
-import android.os.ParcelFileDescriptor
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
-import com.google.android.gms.wearable.Asset
-import com.google.android.gms.wearable.PutDataMapRequest
+import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.wearable.PutDataRequest
 import com.google.android.gms.wearable.Wearable
+import java.io.DataOutputStream
 import java.io.File
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -15,62 +19,75 @@ object FileSender {
 
     private const val TAG = "SomniaFile"
     private const val SEND_MILLIS = 10 * 60 * 1000L
+    private const val WAIT_SECONDS = 30L
+    private const val OPEN_SECONDS = 120L
 
     private val sending = mutableSetOf<String>()
 
     fun send(context: Context, folder: File, onDone: (Boolean) -> Unit) {
+        Thread {
+            val ok = sendNow(context, folder)
+            Handler(Looper.getMainLooper()).post { onDone(ok) }
+        }.start()
+    }
+
+    private fun sendNow(context: Context, folder: File): Boolean {
         val name = folder.name
         synchronized(sending) {
-            if (!sending.add(name)) {
-                onDone(false)
-                return
-            }
+            if (!sending.add(name)) return false
         }
 
         val power = context.getSystemService(Context.POWER_SERVICE) as PowerManager
         val lock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "somnia:send")
         lock.acquire(SEND_MILLIS)
 
-        val finish = { ok: Boolean ->
-            synchronized(sending) { sending.remove(name) }
-            if (lock.isHeld) lock.release()
-            onDone(ok)
-        }
+        val ok = runCatching { transfer(context, folder) }
+            .onFailure { Log.d(TAG, "send failed $name ${it.message}") }
+            .getOrDefault(false)
+        synchronized(sending) { sending.remove(name) }
+        if (lock.isHeld) lock.release()
+        return ok
+    }
 
+    private fun clearOldItem(context: Context, name: String) {
+        val uri = Uri.Builder()
+            .scheme(PutDataRequest.WEAR_URI_SCHEME)
+            .path("/somnia/session/$name")
+            .build()
+        runCatching {
+            val removed = Tasks.await(Wearable.getDataClient(context).deleteDataItems(uri), WAIT_SECONDS, TimeUnit.SECONDS)
+            Log.d(TAG, "cleared $name items=$removed")
+        }.onFailure { Log.d(TAG, "clear failed $name ${it.message}") }
+    }
+
+    private fun transfer(context: Context, folder: File): Boolean {
+        val name = folder.name
         val started = System.currentTimeMillis()
-        val zip = runCatching { pack(context, folder) }.getOrNull()
-        if (zip == null) {
-            Log.d(TAG, "pack failed $name")
-            finish(false)
-            return
-        }
+        clearOldItem(context, name)
+        val zip = pack(context, folder)
         Log.d(TAG, "packed $name bytes=${zip.length()} ms=${System.currentTimeMillis() - started}")
 
-        val descriptor = runCatching {
-            ParcelFileDescriptor.open(zip, ParcelFileDescriptor.MODE_READ_ONLY)
-        }.getOrNull()
-        if (descriptor == null) {
-            Log.d(TAG, "open failed $name")
-            finish(false)
-            return
+        val nodes = Tasks.await(Wearable.getNodeClient(context).connectedNodes, WAIT_SECONDS, TimeUnit.SECONDS)
+        val phone = nodes.firstOrNull { it.isNearby }
+        if (phone == null) {
+            Log.d(TAG, "no phone $name")
+            return false
         }
 
+        val client = Wearable.getChannelClient(context)
+        val channel = Tasks.await(client.openChannel(phone.id, "/somnia/session/$name"), OPEN_SECONDS, TimeUnit.SECONDS)
         try {
-            val request = PutDataMapRequest.create("/somnia/session/$name").apply {
-                dataMap.putAsset("data", Asset.createFromFd(descriptor))
-                dataMap.putLong("sentAt", System.currentTimeMillis())
-            }.asPutDataRequest().setUrgent()
-
-            Wearable.getDataClient(context).putDataItem(request).addOnCompleteListener { task ->
-                runCatching { descriptor.close() }
-                Log.d(TAG, "put $name ok=${task.isSuccessful} ${task.exception?.message ?: ""}")
-                finish(task.isSuccessful)
+            val output = Tasks.await(client.getOutputStream(channel), OPEN_SECONDS, TimeUnit.SECONDS)
+            DataOutputStream(output.buffered()).use { data ->
+                data.writeLong(zip.length())
+                zip.inputStream().use { it.copyTo(data) }
             }
         } catch (e: Exception) {
-            runCatching { descriptor.close() }
-            Log.d(TAG, "put failed $name ${e.message}")
-            finish(false)
+            runCatching { client.close(channel) }
+            throw e
         }
+        Log.d(TAG, "sent $name bytes=${zip.length()} ms=${System.currentTimeMillis() - started}")
+        return true
     }
 
     fun sendPending(context: Context, except: String?) {
@@ -79,12 +96,13 @@ object FileSender {
         val folders = root.listFiles()
             ?.filter { it.isDirectory && it.name != except && it.name != current }
             ?.filter { it.listFiles()?.isNotEmpty() == true }
+            ?.sortedBy { it.lastModified() }
             ?: emptyList()
         if (folders.isEmpty()) return
         Thread {
             for (folder in folders) {
                 Log.d(TAG, "resend ${folder.name}")
-                send(context, folder) {}
+                sendNow(context, folder)
             }
         }.start()
     }
