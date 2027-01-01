@@ -3,6 +3,7 @@ package com.example.somnia
 import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.Asset
+import com.google.android.gms.wearable.ChannelClient
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
@@ -14,11 +15,18 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
+import java.io.DataInputStream
 import java.io.File
+import java.io.InputStream
 import java.util.Date
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 class SessionReceiverService : WearableListenerService() {
+
+    companion object {
+        private const val RECEIVE_LIMIT_MILLIS = 10 * 60 * 1000L
+    }
 
     override fun onDataChanged(events: DataEventBuffer) {
         for (event in events) {
@@ -33,6 +41,60 @@ class SessionReceiverService : WearableListenerService() {
             Log.d("SomniaFile", "saved $sessionId ok=${result.isSuccess} ${result.exceptionOrNull()?.message ?: ""}")
             if (result.isSuccess) acknowledge(item.uri.host, sessionId)
         }
+    }
+
+    override fun onChannelOpened(channel: ChannelClient.Channel) {
+        val path = channel.path
+        if (!path.startsWith("/somnia/session/")) return
+        val sessionId = path.removePrefix("/somnia/session/")
+        if (sessionId.isBlank() || sessionId.contains('/') || sessionId.contains("..")) return
+        Log.d("SomniaFile", "received $sessionId")
+        val client = Wearable.getChannelClient(this)
+        val done = AtomicBoolean(false)
+        var input: InputStream? = null
+        Thread {
+            Thread.sleep(RECEIVE_LIMIT_MILLIS)
+            if (!done.get()) {
+                Log.d("SomniaFile", "gave up $sessionId")
+                runCatching { input?.close() }
+                runCatching { client.close(channel) }
+            }
+        }.start()
+        val result = runCatching {
+            val stream = Tasks.await(client.getInputStream(channel), 30, TimeUnit.SECONDS)
+            input = stream
+            receive(stream, sessionId)
+        }
+        done.set(true)
+        Log.d("SomniaFile", "saved $sessionId ok=${result.isSuccess} ${result.exceptionOrNull()?.message ?: ""}")
+        runCatching { client.close(channel) }
+        if (result.isSuccess) acknowledge(channel.nodeId, sessionId)
+    }
+
+    private fun receive(input: InputStream, sessionId: String) {
+        val folder = File(filesDir, "sessions").apply { mkdirs() }
+        val part = File(folder, "$sessionId.part")
+        DataInputStream(input.buffered()).use { data ->
+            val size = data.readLong()
+            part.outputStream().use { output ->
+                val buffer = ByteArray(64 * 1024)
+                var left = size
+                while (left > 0) {
+                    val read = data.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                    left -= read
+                }
+                if (left != 0L) {
+                    part.delete()
+                    error("incomplete $sessionId missing=$left")
+                }
+            }
+        }
+        val file = File(folder, "$sessionId.zip")
+        file.delete()
+        if (!part.renameTo(file)) error("rename failed $sessionId")
+        Log.d("SomniaFile", "wrote $sessionId bytes=${file.length()}")
     }
 
     override fun onMessageReceived(event: MessageEvent) {

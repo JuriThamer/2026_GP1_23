@@ -20,7 +20,6 @@ class WatchListenerService : WearableListenerService() {
                 "/somnia/start" -> {
                     startRecording(sessionId)
                     scheduleAlarm(parts)
-                    FileSender.sendPending(applicationContext, sessionId)
                     confirmStarted(sessionId, sourceNodeId, 0)
                 }
                 "/somnia/stop" -> {
@@ -39,6 +38,7 @@ class WatchListenerService : WearableListenerService() {
         if (reader.state.recording && reader.sessionId == sessionId) {
             Wearable.getMessageClient(context)
                 .sendMessage(nodeId, "/somnia/started", sessionId.toByteArray())
+            FileSender.sendPending(context, sessionId)
             return
         }
         if (attempt >= 20) return
